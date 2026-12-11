@@ -2,17 +2,22 @@ import telebot
 from telebot import types
 import random
 import os
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 # ⬇️ ВСТАВЬ СЮДА СВОЙ ТОКЕН В КАВЫЧКИ ⬇️
-BOT_TOKEN = "9008998627:AAHmjOHXDQCjxG68vVtszFgNXRpMN8uDmZU"
+BOT_TOKEN = "9008998627:AAHmjOHXDQCjxG68vVtszFgNXRpMN8uDmZU"  
 
-# ⬇️ ВСТАВЬ СЮДА СВОЙ ID БЕЗ КАВЫЧЕК ⬇️
-ADMIN_ID = 216926690
+# ⬇️ ТВОЙ ID (Главный админ) ⬇️
+ADMIN_ID = 216926690  
+
+# ⬇️ ID ДРУГА (Модератор) ⬇️ (Если друга пока нет, оставь 0)
+MODERATOR_ID = 7748053828  
 
 bot = telebot.TeleBot(BOT_TOKEN)
 user_packages = {}
-user_currencies = {}
-user_codes = {}
+user_currencies = {} 
+user_codes = {} 
 admin_states = {}
 
 BAN_FILE = "banned_users.txt"
@@ -64,7 +69,7 @@ def package_selected(call):
     unique_code = f"NFTUP-{random.randint(1000, 9999)}"
     user_codes[call.from_user.id] = unique_code
     bot.answer_callback_query(call.id)
-
+    
     text = (f"Вы выбрали {count} комментариев.\n\n"
             f"⚠️ <b>Ваш уникальный код:</b> <code>{unique_code}</code>\n\n"
             f"Запишите видео по правилам:\n"
@@ -79,37 +84,54 @@ def handle_video(message):
     if message.from_user.id not in user_packages:
         bot.reply_to(message, "Сначала выберите пакет через кнопку «Получить выплату».")
         return
-
+    
     count = user_packages[message.from_user.id]
     code = user_codes.get(message.from_user.id, "неизвестно")
-
+    
     bot.reply_to(message, "✅ Ваше видео отправлено, ожидайте проверки.")
-
-    markup = types.InlineKeyboardMarkup()
-    markup.row(
-        types.InlineKeyboardButton("✅ Одобрить", callback_data=f"approve_{message.from_user.id}"),
-        types.InlineKeyboardButton("⚠️ Отклонить", callback_data=f"reject_reason_{message.from_user.id}"),
-        types.InlineKeyboardButton("❌ Бан", callback_data=f"reject_ban_{message.from_user.id}")
-    )
-
+    
     admin_text = (f"🎬 <b>Новая заявка на проверку!</b>\n"
                   f"Пользователь: @{message.from_user.username} (ID: {message.from_user.id})\n"
                   f"Пакет: {count} комментариев\n"
                   f"Код: {code}\n\n"
                   f"Выберите действие:")
-
-    bot.send_message(ADMIN_ID, admin_text, reply_markup=markup, parse_mode="HTML")
+    
+    # Кнопки для главного админа (с баном)
+    markup_main = types.InlineKeyboardMarkup()
+    markup_main.row(
+        types.InlineKeyboardButton("✅ Одобрить", callback_data=f"approve_{message.from_user.id}"),
+        types.InlineKeyboardButton("⚠️ Отклонить", callback_data=f"reject_reason_{message.from_user.id}"),
+        types.InlineKeyboardButton("❌ Бан", callback_data=f"reject_ban_{message.from_user.id}")
+    )
+    
+    # Кнопки для модератора (без бана)
+    markup_mod = types.InlineKeyboardMarkup()
+    markup_mod.row(
+        types.InlineKeyboardButton("✅ Одобрить", callback_data=f"approve_{message.from_user.id}"),
+        types.InlineKeyboardButton("⚠️ Отклонить", callback_data=f"reject_reason_{message.from_user.id}")
+    )
+    
+    # Отправляем главному админу
+    bot.send_message(ADMIN_ID, admin_text, reply_markup=markup_main, parse_mode="HTML")
     bot.forward_message(ADMIN_ID, message.chat.id, message.message_id)
+    
+    # Отправляем модератору (если он указан и нажал старт)
+    if MODERATOR_ID != 0:
+        try:
+            bot.send_message(MODERATOR_ID, admin_text, reply_markup=markup_mod, parse_mode="HTML")
+            bot.forward_message(MODERATOR_ID, message.chat.id, message.message_id)
+        except Exception:
+            pass
 
-@bot.callback_query_handler(func=lambda call: call.data.startswith("approve_") and call.from_user.id == ADMIN_ID)
+@bot.callback_query_handler(func=lambda call: call.data.startswith("approve_") and call.from_user.id in [ADMIN_ID, MODERATOR_ID])
 def admin_approve_video(call):
     user_id = int(call.data.split("_")[1])
-
+    
     markup = types.InlineKeyboardMarkup()
     markup.add(types.InlineKeyboardButton("Grams", callback_data=f"cur_grams_{user_id}"))
     markup.add(types.InlineKeyboardButton("Stars", callback_data=f"cur_stars_{user_id}"))
     markup.add(types.InlineKeyboardButton("Rub", callback_data=f"cur_rub_{user_id}"))
-
+    
     try:
         bot.send_message(user_id, "🎉 Проверка прошла успешно!\nВыберите валюту выплаты:", reply_markup=markup)
         bot.answer_callback_query(call.id, "Одобрено!")
@@ -117,44 +139,44 @@ def admin_approve_video(call):
     except Exception:
         bot.answer_callback_query(call.id, "Ошибка: возможно, пользователь заблокировал бота.")
 
-@bot.callback_query_handler(func=lambda call: call.data.startswith("reject_reason_") and call.from_user.id == ADMIN_ID)
+@bot.callback_query_handler(func=lambda call: call.data.startswith("reject_reason_") and call.from_user.id in [ADMIN_ID, MODERATOR_ID])
 def admin_reject_reason(call):
     user_id = int(call.data.split("_")[2])
-
-    admin_states[ADMIN_ID] = user_id
-
+    
+    admin_states[call.from_user.id] = user_id
+    
     bot.answer_callback_query(call.id)
-    bot.send_message(ADMIN_ID, f"Введите причину отклонения для пользователя (ID: {user_id}):\n\n(Напишите текст в чат)")
+    bot.send_message(call.from_user.id, f"Введите причину отклонения для пользователя (ID: {user_id}):\n\n(Напишите текст в чат)")
     bot.edit_message_reply_markup(call.message.chat.id, call.message.message_id, reply_markup=None)
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith("reject_ban_") and call.from_user.id == ADMIN_ID)
 def admin_reject_ban(call):
     user_id = int(call.data.split("_")[2])
-
+    
     if user_id not in banned_users:
         banned_users.add(user_id)
         save_ban(user_id)
-
+        
     try:
         bot.send_message(user_id, "❌ Ваша заявка отклонена. Вы заблокированы за нарушение правил.")
     except Exception:
         pass
-
+        
     bot.answer_callback_query(call.id, "Пользователь забанен!")
     bot.edit_message_reply_markup(call.message.chat.id, call.message.message_id, reply_markup=None)
 
-@bot.message_handler(func=lambda message: message.from_user.id == ADMIN_ID and ADMIN_ID in admin_states)
+@bot.message_handler(func=lambda message: message.from_user.id in [ADMIN_ID, MODERATOR_ID] and message.from_user.id in admin_states)
 def send_reason_to_user(message):
-    user_id = admin_states[ADMIN_ID]
+    user_id = admin_states[message.from_user.id]
     reason = message.text
-
+    
     try:
         bot.send_message(user_id, f"⚠️ <b>Ваша заявка отклонена!</b>\n\n<b>Причина:</b> {reason}\n\nВы можете исправить ошибку и отправить видео заново, нажав /start.", parse_mode="HTML")
         bot.reply_to(message, "✅ Причина отправлена пользователю.")
     except Exception:
         bot.reply_to(message, "Ошибка: пользователь заблокировал бота.")
-
-    del admin_states[ADMIN_ID]
+        
+    del admin_states[message.from_user.id]
 
 @bot.message_handler(func=lambda m: m.text == "📊 Прайс-лист")
 def prices(message):
@@ -181,6 +203,7 @@ def info(message):
         "⏱ <b>Сроки выплат:</b> до 3 рабочих дней.\n\n"
         "⚠️ <b>Правила:</b>\n"
         "— <b>Удалять комментарии до выплаты запрещено!</b> Проверяем перед переводом. Удалили — отмена выплаты и бан.\n\n"
+        "📢 <b>Наш официальный канал:</b> <a href='https://t.me/NewsNFTUP'>Новости NFTUP</a>\n"
         "👨‍💻 <b>Создатель:</b> <a href='https://t.me/wliyatelniy'>@wliyatelniy</a>\n"
         "❓ <b>Поддержка:</b> <a href='https://t.me/Russiasova'>@Russiasova</a>\n\n"
         "Спасибо, что выбираете NFTUP! 🤝"
@@ -193,10 +216,10 @@ def currency_selected(call):
     data_parts = call.data.split("_")
     currency = data_parts[1]
     user_id = int(data_parts[2])
-
+    
     user_currencies[user_id] = currency
     bot.answer_callback_query(call.id)
-
+    
     if currency == "grams":
         bot.send_message(user_id, "Вы выбрали <b>Grams</b>.\nПожалуйста, отправьте ссылку на ваш кошелек (TON).", parse_mode="HTML")
     elif currency == "stars":
@@ -210,35 +233,39 @@ def get_requisites(message):
     user_id = message.from_user.id
     currency = user_currencies[user_id]
     requisites = message.text
-
+    
     bot.send_message(message.chat.id, "✅ Заявка принята! Модератор проверит комментарии перед оплатой.")
-
+    
     markup = types.InlineKeyboardMarkup()
     paid_btn = types.InlineKeyboardButton("💸 Выплата отправлена", callback_data=f"paid_{user_id}")
     markup.add(paid_btn)
-
+    
     admin_text = (f"💰 <b>Заявка на выплату!</b>\n"
                   f"Пользователь: @{message.from_user.username} (ID: {user_id})\n"
                   f"Валюта: {currency.capitalize()}\n"
                   f"Реквизиты: <code>{requisites}</code>\n\n"
                   f"Проверьте TikTok и переведите деньги:")
-
+                  
     bot.send_message(ADMIN_ID, admin_text, reply_markup=markup, parse_mode="HTML")
+    if MODERATOR_ID != 0:
+        try:
+            bot.send_message(MODERATOR_ID, admin_text, reply_markup=markup, parse_mode="HTML")
+        except Exception:
+            pass
     del user_currencies[user_id]
 
-@bot.callback_query_handler(func=lambda call: call.data.startswith("paid_") and call.from_user.id == ADMIN_ID)
+@bot.callback_query_handler(func=lambda call: call.data.startswith("paid_") and call.from_user.id in [ADMIN_ID, MODERATOR_ID])
 def admin_paid(call):
     user_id = int(call.data.split("_")[1])
-
+    
     try:
         bot.send_message(user_id, "💸 <b>Выплата успешно отправлена!</b>\nСпасибо, что работаете с NFTUP! 🤝", parse_mode="HTML")
         bot.answer_callback_query(call.id, "Уведомление отправлено!")
         bot.edit_message_reply_markup(call.message.chat.id, call.message.message_id, reply_markup=None)
     except Exception:
-        bot.answer_callback_query(call.id, "Ошибка при отправке.") 
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+        bot.answer_callback_query(call.id, "Ошибка при отправке.")
 
+# --- КОД ДЛЯ RENDER (чтобы бот не засыпал) ---
 class SimpleHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
@@ -250,4 +277,5 @@ def run_server():
     server.serve_forever()
 
 threading.Thread(target=run_server, daemon=True).start()
+
 bot.infinity_polling()
