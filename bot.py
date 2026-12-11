@@ -6,7 +6,7 @@ import os
 # Берем данные из переменных окружения Bothost
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = int(os.getenv("ADMIN_ID"))
-MODERATOR_ID = int(os.getenv("MODERATOR_ID", "7748053828"))
+MODERATOR_ID = int(os.getenv("MODERATOR_ID", "0"))
 
 bot = telebot.TeleBot(BOT_TOKEN)
 user_packages = {}
