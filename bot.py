@@ -4,8 +4,8 @@ import random
 import os
 
 # Берем данные из переменных окружения Bothost
-BOT_TOKEN = os.getenv("9008998627:AAHmjOHXDQCjxG68vVtszFgNXRpMN8uDmZU")
-ADMIN_ID = int(os.getenv("216926690"))
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+ADMIN_ID = int(os.getenv("ADMIN_ID"))
 MODERATOR_ID = int(os.getenv("MODERATOR_ID", "7748053828"))
 
 bot = telebot.TeleBot(BOT_TOKEN)
