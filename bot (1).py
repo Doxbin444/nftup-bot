@@ -235,6 +235,19 @@ def admin_paid(call):
         bot.answer_callback_query(call.id, "Уведомление отправлено!")
         bot.edit_message_reply_markup(call.message.chat.id, call.message.message_id, reply_markup=None)
     except Exception:
-        bot.answer_callback_query(call.id, "Ошибка при отправке.")
+        bot.answer_callback_query(call.id, "Ошибка при отправке.") 
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
+class SimpleHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"Bot is running!")
+
+def run_server():
+    server = HTTPServer(('0.0.0.0', 10000), SimpleHandler)
+    server.serve_forever()
+
+threading.Thread(target=run_server, daemon=True).start()
 bot.infinity_polling()
