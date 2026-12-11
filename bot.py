@@ -2,8 +2,6 @@ import telebot
 from telebot import types
 import random
 import os
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
 
 # ⬇️ ВСТАВЬ СЮДА СВОЙ ТОКЕН В КАВЫЧКИ ⬇️
 BOT_TOKEN = "9008998627:AAHmjOHXDQCjxG68vVtszFgNXRpMN8uDmZU"  
@@ -96,7 +94,7 @@ def handle_video(message):
                   f"Код: {code}\n\n"
                   f"Выберите действие:")
     
-    # Кнопки для главного админа (с баном)
+    # Кнопки для тебя
     markup_main = types.InlineKeyboardMarkup()
     markup_main.row(
         types.InlineKeyboardButton("✅ Одобрить", callback_data=f"approve_{message.from_user.id}"),
@@ -104,18 +102,16 @@ def handle_video(message):
         types.InlineKeyboardButton("❌ Бан", callback_data=f"reject_ban_{message.from_user.id}")
     )
     
-    # Кнопки для модератора (без бана)
+    # Кнопки для друга
     markup_mod = types.InlineKeyboardMarkup()
     markup_mod.row(
         types.InlineKeyboardButton("✅ Одобрить", callback_data=f"approve_{message.from_user.id}"),
         types.InlineKeyboardButton("⚠️ Отклонить", callback_data=f"reject_reason_{message.from_user.id}")
     )
     
-    # Отправляем главному админу
     bot.send_message(ADMIN_ID, admin_text, reply_markup=markup_main, parse_mode="HTML")
     bot.forward_message(ADMIN_ID, message.chat.id, message.message_id)
     
-    # Отправляем модератору (если он указан и нажал старт)
     if MODERATOR_ID != 0:
         try:
             bot.send_message(MODERATOR_ID, admin_text, reply_markup=markup_mod, parse_mode="HTML")
@@ -264,18 +260,5 @@ def admin_paid(call):
         bot.edit_message_reply_markup(call.message.chat.id, call.message.message_id, reply_markup=None)
     except Exception:
         bot.answer_callback_query(call.id, "Ошибка при отправке.")
-
-# --- КОД ДЛЯ RENDER (чтобы бот не засыпал) ---
-class SimpleHandler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        self.send_response(200)
-        self.end_headers()
-        self.wfile.write(b"Bot is running!")
-
-def run_server():
-    server = HTTPServer(('0.0.0.0', 10000), SimpleHandler)
-    server.serve_forever()
-
-threading.Thread(target=run_server, daemon=True).start()
 
 bot.infinity_polling()
