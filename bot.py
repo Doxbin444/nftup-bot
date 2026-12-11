@@ -3,14 +3,10 @@ from telebot import types
 import random
 import os
 
-# ⬇️ ВСТАВЬ СЮДА СВОЙ ТОКЕН В КАВЫЧКИ ⬇️
-BOT_TOKEN = "9008998627:AAHmjOHXDQCjxG68vVtszFgNXRpMN8uDmZU"  
-
-# ⬇️ ТВОЙ ID (Главный админ) ⬇️
-ADMIN_ID = 216926690  
-
-# ⬇️ ID ДРУГА (Модератор) ⬇️ (Если друга пока нет, оставь 0)
-MODERATOR_ID = 7748053828  
+# Берем данные из переменных окружения Bothost
+BOT_TOKEN = os.getenv("9008998627:AAHmjOHXDQCjxG68vVtszFgNXRpMN8uDmZU")
+ADMIN_ID = int(os.getenv("216926690"))
+MODERATOR_ID = int(os.getenv("MODERATOR_ID", "7748053828"))
 
 bot = telebot.TeleBot(BOT_TOKEN)
 user_packages = {}
@@ -94,7 +90,6 @@ def handle_video(message):
                   f"Код: {code}\n\n"
                   f"Выберите действие:")
     
-    # Кнопки для тебя
     markup_main = types.InlineKeyboardMarkup()
     markup_main.row(
         types.InlineKeyboardButton("✅ Одобрить", callback_data=f"approve_{message.from_user.id}"),
@@ -102,7 +97,6 @@ def handle_video(message):
         types.InlineKeyboardButton("❌ Бан", callback_data=f"reject_ban_{message.from_user.id}")
     )
     
-    # Кнопки для друга
     markup_mod = types.InlineKeyboardMarkup()
     markup_mod.row(
         types.InlineKeyboardButton("✅ Одобрить", callback_data=f"approve_{message.from_user.id}"),
